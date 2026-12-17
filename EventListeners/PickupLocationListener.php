@@ -12,9 +12,10 @@ declare(strict_types=1);
 
 namespace MondialRelay\EventListeners;
 
-use MondialRelay\ApiClient;
 use MondialRelay\BussinessHours\BussinessHours;
 use MondialRelay\MondialRelay;
+use MondialRelay\PickupLocation\PickupSearchEnvironment;
+use MondialRelay\PickupLocation\RelayPointFinder;
 use MondialRelay\Point\Point;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Thelia\Api\Resource\DeliveryPickupLocation;
@@ -34,34 +35,46 @@ class PickupLocationListener implements EventSubscriberInterface
     /** @var array<int, string> ISO day index (0 = monday) to Mondial Relay business-hours key. */
     private const DAY_KEYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 
+    /** RayonRecherche accepts at most 4 digits (Solution-Web-Service-V5.4.pdf, WSI4_PointRelais_Recherche). */
+    private const MAX_RADIUS_KM = 9999;
+
+    public function __construct(
+        private readonly PickupSearchEnvironment $searchEnvironment,
+        private readonly RelayPointFinder $finder,
+    ) {
+    }
+
     public function getPickupLocations(PickupLocationEvent $event): void
     {
         $moduleIds = $event->getModuleIds();
-        if (!empty($moduleIds) && !\in_array(MondialRelay::getModuleId(), $moduleIds, true)) {
-            return;
-        }
-
-        $country = $event->getCountry();
-        if (null === $country) {
+        if (!empty($moduleIds) && !\in_array($this->searchEnvironment->moduleId(), $moduleIds, true)) {
             return;
         }
 
         try {
-            $apiClient = new ApiClient(
-                new \SoapClient(MondialRelay::getConfigValue(MondialRelay::WEBSERVICE_URL)),
-                MondialRelay::getConfigValue(MondialRelay::CODE_ENSEIGNE),
-                MondialRelay::getConfigValue(MondialRelay::PRIVATE_KEY)
-            );
+            $request = $this->buildRequest($event);
+            if (null === $request) {
+                // Mondial Relay requires a country: never guess one (a call of the API without a customer).
+                $this->searchEnvironment->logError(\sprintf(
+                    'Mondial Relay: no country to search relay points in %s %s (no country given, no customer address).',
+                    (string) $event->getZipCode(),
+                    (string) $event->getCity()
+                ));
 
-            $points = $apiClient->findDeliveryPoints([
-                'NumPointRelais' => '',
-                'Pays' => strtoupper((string) $country->getIsoalpha2()),
-                'Ville' => (string) $event->getCity(),
-                'CP' => (string) $event->getZipCode(),
-                'Poids' => max(1, (int) $event->getOrderWeight()),
-                'RayonRecherche' => $event->getRadius() ?? 30,
-            ]);
-        } catch (\Throwable) {
+                return;
+            }
+
+            $points = $this->finder->find($request);
+        } catch (\Throwable $exception) {
+            // Logged, never thrown: the other delivery modules answer the same API call.
+            $this->searchEnvironment->logError(\sprintf(
+                'Mondial Relay: relay point search failed for %s %s: %s %s',
+                (string) $event->getZipCode(),
+                (string) $event->getCity(),
+                $exception::class,
+                $exception->getMessage()
+            ));
+
             return;
         }
 
@@ -86,7 +99,7 @@ class PickupLocationListener implements EventSubscriberInterface
                 ->setLatitude((float) $point->latitude())
                 ->setLongitude((float) $point->longitude())
                 ->setTitle((string) ($addresses[0] ?? $point->id()))
-                ->setModuleId(MondialRelay::getModuleId())
+                ->setModuleId($this->searchEnvironment->moduleId())
                 ->setModuleOptionCode(MondialRelay::getModuleCode())
                 ->setAddress($address);
 
@@ -94,6 +107,44 @@ class PickupLocationListener implements EventSubscriberInterface
 
             $event->appendLocation($location);
         }
+    }
+
+    /**
+     * The WSI4_PointRelais_Recherche parameters, in the order of the security hash, or null without a country.
+     *
+     * @return array<string, int|string>|null
+     */
+    private function buildRequest(PickupLocationEvent $event): ?array
+    {
+        $countryCode = $this->searchEnvironment->eventCountryCode($event)
+            ?? $this->searchEnvironment->deliveryAddressCountryCode()
+            ?? $this->searchEnvironment->defaultAddressCountryCode();
+        if (null === $countryCode || '' === $countryCode) {
+            return null;
+        }
+
+        $request = [
+            'NumPointRelais' => '',
+            'Pays' => strtoupper($countryCode),
+            'Ville' => (string) $event->getCity(),
+            'CP' => (string) $event->getZipCode(),
+        ];
+
+        // The session cart is the reference (kilograms in Thelia, grams for Mondial Relay). Unknown, the weight
+        // is left out: it is optional for the service.
+        $weightInGrams = (int) round($this->searchEnvironment->cartWeightInKilograms() * 1000);
+        if ($weightInGrams > 0) {
+            $request['Poids'] = $weightInGrams;
+        }
+
+        // Thelia gives metres (20000 by default), Mondial Relay wants kilometres on at most 4 digits, and reads 0
+        // as "no filter". Without radius, the service applies its own default (50 km).
+        $radius = $event->getRadius();
+        if (null !== $radius) {
+            $request['RayonRecherche'] = min(self::MAX_RADIUS_KM, max(1, (int) ceil($radius / 1000)));
+        }
+
+        return $request;
     }
 
     private function appendOpeningHours(DeliveryPickupLocation $location, Point $point): void
