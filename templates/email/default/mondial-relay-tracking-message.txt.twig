@@ -1,0 +1,13 @@
+{% for order in loop('order', 'order', {id: order_id, customer: '*'}) %}
+{% for customer in loop('customer.order', 'customer', {id: order.CUSTOMER, current: 0, backend_context: 1}) %}
+{{ 'Dear %first %last'|trans({'%first': customer.FIRSTNAME, '%last': customer.LASTNAME}, 'mondialrelay.email.default', locale) }},
+
+{% endfor %}
+{{ 'Your order %order_ref has just been shipped from our store. The tracking number for this order is %tracking_ref. Tracking data is available at this address: https://www.mondialrelay.fr/suivi-de-colis'|trans({'%order_ref': order.REF, '%tracking_ref': order.DELIVERY_REF}, 'mondialrelay.email.default', locale) }}
+
+{{ 'Details about this order are available in your customer account:  %account_url.'|trans({'%account_url': thelia_url('/account')}, 'mondialrelay.email.default', locale) }}
+
+{{ 'See you soon at %store at the following address: %url'|trans({'%store': config('store_name'), '%url': thelia_url('/')}, 'mondialrelay.email.default', locale) }}
+
+{{ 'The %store team.'|trans({'%store': config('store_name')}, 'mondialrelay.email.default', locale) }}
+{% endfor %}

@@ -1,0 +1,15 @@
+<div class="opening hours">
+    <p>{{ 'Pickup relay opening hours:'|trans({}, 'mondialrelay.pdf.default', locale) }}</p>
+    <table>
+        <col style="padding: 1mm; border-bottom: 1px solid #ccc;" />
+        <col style="padding: 1mm; border-bottom: 1px solid #ccc;" />
+        <col style="padding: 1mm; border-bottom: 1px solid #ccc;" />
+        {% for opening in openings %}
+        <tr>
+            <td><b>{{ opening.day|default('') }}</b></td>
+            <td>{% if opening.opening_time_1|default('') %}{{ opening.opening_time_1 }} - {{ opening.closing_time_1|default('') }}{% else %}&nbsp;{% endif %}</td>
+            <td>{% if opening.opening_time_2|default('') %}{{ opening.opening_time_2 }} - {{ opening.closing_time_2|default('') }}{% else %}&nbsp;{% endif %}</td>
+        </tr>
+        {% endfor %}
+    </table>
+</div>
