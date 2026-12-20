@@ -1,0 +1,26 @@
+{% extends "email-layout.html.twig" %}
+
+{# Do not provide a "Open in browser" link #}
+{% block browser %}{% endblock %}
+
+{# No pre-header #}
+{% block pre_header %}{% endblock %}
+
+{# Subject #}
+{% block email_subject %}{% for order in loop('order.subject', 'order', {id: order_id, customer: '*'}) %}{{ 'Your %ref order has been shipped'|trans({'%ref': order.REF}, 'mondialrelay.email.default', locale) }}{% endfor %}{% endblock %}
+
+{# Title #}
+{% block email_title %}{% for order in loop('order.title', 'order', {id: order_id, customer: '*'}) %}{{ 'Your %ref order has been shipped'|trans({'%ref': order.REF}, 'mondialrelay.email.default', locale) }}{% endfor %}{% endblock %}
+
+{# Content: the translations contain markup, so every value put in them is escaped first. #}
+{% block email_content %}
+{% for order in loop('order', 'order', {id: order_id, customer: '*'}) %}
+    {% for customer in loop('customer.order', 'customer', {id: order.CUSTOMER, current: 0, backend_context: 1}) %}
+    <p>{{ 'Dear %first %last'|trans({'%first': customer.FIRSTNAME, '%last': customer.LASTNAME}, 'mondialrelay.email.default', locale) }},</p>
+    {% endfor %}
+    <p>{{ 'Your order %order_ref has just been shipped from our store. The tracking number for this order is %tracking_ref. Please <a href="https://www.mondialrelay.fr/suivi-de-colis">click here</a> to track the delivery.'|trans({'%order_ref': order.REF|e, '%tracking_ref': order.DELIVERY_REF|e}, 'mondialrelay.email.default', locale)|raw }}</p>
+    <p>{{ 'Details about this order are available <a href="%account_url">in your customer account</a>.'|trans({'%account_url': thelia_url('/account')|e}, 'mondialrelay.email.default', locale)|raw }}</p>
+    <p>{{ 'See you soon at <a href="%url">%store</a>'|trans({'%url': thelia_url('/')|e, '%store': config('store_name')|e}, 'mondialrelay.email.default', locale)|raw }}</p>
+    <p>{{ 'The %store team.'|trans({'%store': config('store_name')}, 'mondialrelay.email.default', locale) }}</p>
+{% endfor %}
+{% endblock %}

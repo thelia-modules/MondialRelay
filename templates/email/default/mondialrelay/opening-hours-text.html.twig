@@ -1,0 +1,10 @@
+{# Plain text. The name ends in .html.twig because BaseHook::render() only resolves that extension. #}
+{% autoescape false %}
+{{ 'Pickup relay opening hours:'|trans({}, 'mondialrelay.email.default', locale) }}
+{% for opening in openings %}
+{{ opening.day|default('') }}:
+{%- if opening.opening_time_1|default('') %} {{ opening.opening_time_1 }} - {{ opening.closing_time_1|default('') }}{% endif %}
+{%- if opening.opening_time_2|default('') %}   {{ opening.opening_time_2 }} - {{ opening.closing_time_2|default('') }}{% endif %}
+
+{% endfor %}
+{% endautoescape %}

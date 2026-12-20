@@ -36,4 +36,4 @@ communiquées à vos clients dans les e-mails, documents PDF et historique de co
 
 Si vous avez saisi un numéro de suivi, une notification d'envoi est expédiée à vos clients lorsque la commande passe à
  l'état "envoyé". Vous pouvez modifier le contenu de ce mail dans les fichiers 
- `templates/email/default/mondial-relay-tracking-message.html` et `templates/email/default/mondial-relay-tracking-message.txt`
+ `templates/email/default/mondial-relay-tracking-message.html.twig` et `templates/email/default/mondial-relay-tracking-message.txt.twig`

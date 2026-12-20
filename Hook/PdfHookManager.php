@@ -12,47 +12,42 @@ declare(strict_types=1);
 
 namespace MondialRelay\Hook;
 
+use MondialRelay\PickupLocation\OrderOpeningHours;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Thelia\Core\Event\Hook\HookRenderEvent;
 use Thelia\Core\Hook\BaseHook;
+use Thelia\Core\Template\Parser\ParserResolver;
 
 /**
- * PDF hooks (Smarty templates, unchanged in Thelia 3 — PDF documents remain Smarty-rendered).
+ * PDF hooks. They are called for every order, whatever its delivery module.
+ *
+ * The delivery address hooks are left alone: DeliveryListener writes the relay point on the delivery
+ * address of the order, which the documents print by themselves.
  */
 class PdfHookManager extends BaseHook
 {
+    public function __construct(
+        private readonly OrderOpeningHours $openingHours,
+        ?EventDispatcherInterface $dispatcher = null,
+        ?ParserResolver $parserResolver = null,
+    ) {
+        parent::__construct($dispatcher, $parserResolver);
+    }
+
     public static function getSubscribedHooks(): array
     {
         return [
-            'delivery.delivery-address' => [['type' => 'pdf', 'method' => 'onDeliveryAddress']],
-            'invoice.delivery-address' => [['type' => 'pdf', 'method' => 'onDeliveryAddress']],
             'delivery.after-delivery-module' => [['type' => 'pdf', 'method' => 'onAfterDeliveryModule']],
             'invoice.after-delivery-module' => [['type' => 'pdf', 'method' => 'onAfterDeliveryModule']],
         ];
     }
 
-    public function onDeliveryAddress(HookRenderEvent $event): void
-    {
-        $event->add(
-            $this->render(
-                'mondialrelay/order-delivery-address.html',
-                [
-                    'module_id' => $event->getArgument('module'),
-                    'order_id' => $event->getArgument('order'),
-                ]
-            )
-        );
-    }
-
     public function onAfterDeliveryModule(HookRenderEvent $event): void
     {
-        $event->add(
-            $this->render(
-                'mondialrelay/opening-hours.html',
-                [
-                    'module_id' => $event->getArgument('module'),
-                    'order_id' => $event->getArgument('order'),
-                ]
-            )
-        );
+        $openings = $this->openingHours->forOrder((int) $event->getArgument('order'));
+
+        if ([] !== $openings) {
+            $event->add($this->render('mondialrelay/opening-hours.html.twig', ['openings' => $openings]));
+        }
     }
 }
