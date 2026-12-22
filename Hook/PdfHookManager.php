@@ -44,10 +44,15 @@ class PdfHookManager extends BaseHook
 
     public function onAfterDeliveryModule(HookRenderEvent $event): void
     {
-        $openings = $this->openingHours->forOrder((int) $event->getArgument('order'));
+        $orderId = (int) $event->getArgument('order');
+        $openings = $this->openingHours->forOrder($orderId);
 
         if ([] !== $openings) {
-            $event->add($this->render('mondialrelay/opening-hours.html.twig', ['openings' => $openings]));
+            $event->add($this->render('mondialrelay/opening-hours.html.twig', [
+                'openings' => $openings,
+                'order_id' => $orderId,
+                'module_id' => $event->getArgument('module_id') ?? $event->getArgument('module'),
+            ]));
         }
     }
 }

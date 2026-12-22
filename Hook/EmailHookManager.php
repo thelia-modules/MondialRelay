@@ -56,10 +56,15 @@ class EmailHookManager extends BaseHook
 
     private function renderOpeningHours(HookRenderEvent $event, string $template): void
     {
-        $openings = $this->openingHours->forOrder((int) $event->getArgument('order'));
+        $orderId = (int) $event->getArgument('order');
+        $openings = $this->openingHours->forOrder($orderId);
 
         if ([] !== $openings) {
-            $event->add($this->render($template, ['openings' => $openings]));
+            $event->add($this->render($template, [
+                'openings' => $openings,
+                'order_id' => $orderId,
+                'module_id' => $event->getArgument('module_id') ?? $event->getArgument('module'),
+            ]));
         }
     }
 }
